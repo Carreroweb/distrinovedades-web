@@ -112,9 +112,28 @@ async function api(url, options = {}) {
     }
   });
 
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Ocurrió un error.");
-  return data;
+  const raw = await response.text();
+let data = {};
+
+if (raw) {
+    try {
+        data = JSON.parse(raw);
+    } catch {
+        throw new Error(
+            `Respuesta no válida del servidor (${response.status}).`
+        );
+    }
+}
+
+if (!response.ok) {
+    throw new Error(data.error || `Error del servidor (${response.status}).`);
+}
+
+if (!raw) {
+    throw new Error("El servidor respondió sin contenido.");
+}
+
+return data;
 }
 
 $("loginBtn").onclick = async () => {
