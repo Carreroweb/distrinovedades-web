@@ -1,0 +1,291 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Administración | DISTRINOVEDADES</title>
+<style>
+:root{--green:#16834a;--blue:#1476b8;--ink:#17212b;--line:#e6ebef}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f8f7;color:var(--ink)}
+header{background:#fff;padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+header strong{font-size:21px;color:var(--green)}
+main{max-width:1100px;margin:30px auto;padding:0 18px}
+.card{background:#fff;padding:22px;border:1px solid var(--line);border-radius:12px;margin-bottom:20px}
+h2{margin-top:0}
+input,textarea,select{width:100%;padding:12px;margin:6px 0 14px;border:1px solid #ccd5da;border-radius:7px;font:inherit}
+textarea{min-height:85px}
+button{border:0;border-radius:7px;padding:11px 16px;background:var(--green);color:#fff;font-weight:bold;cursor:pointer;margin:3px}
+button.secondary{background:var(--blue)}
+button.danger{background:#c0392b}
+button.light{background:#eaf1ee;color:#17212b}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.product{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:13px 0;border-bottom:1px solid var(--line)}
+.product img{width:65px;height:65px;object-fit:contain;background:#f5f5f5;border-radius:7px}
+.product-info{flex:1}
+.muted{color:#667580;font-size:13px}
+.hidden{display:none}
+#message{margin:12px 0;font-weight:bold}
+@media(max-width:650px){.row{grid-template-columns:1fr}.product{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+<strong>DISTRINOVEDADES | ADMINISTRACIÓN</strong>
+<button class="danger" id="logout">Cerrar sesión</button>
+</header>
+
+<main>
+<section class="card" id="login">
+<h2>Acceso administrativo</h2>
+<p>Ingresa la contraseña de administración.</p>
+<input id="password" type="password" placeholder="Contraseña">
+<button id="loginBtn">Ingresar</button>
+<div id="loginMessage"></div>
+</section>
+
+<div id="panel" class="hidden">
+<section class="card">
+<h2 id="formTitle">Registrar nuevo producto</h2>
+<input type="hidden" id="productId">
+
+<label>Nombre del producto</label>
+<input id="name" placeholder="Ej. Go Kart eléctrico infantil">
+
+<label>Descripción</label>
+<textarea id="description" placeholder="Describe las características del producto"></textarea>
+
+<div class="row">
+<div>
+<label>Categoría</label>
+<select id="category">
+<option>Juguetería</option>
+<option>Deportes</option>
+<option>Hogar</option>
+<option>Accesorios</option>
+<option>Personalizados</option>
+</select>
+</div>
+<div>
+<label>Precio (COP)</label>
+<input id="price" type="number" min="0" placeholder="310000">
+</div>
+</div>
+
+<div class="row">
+<div>
+<label>Existencias</label>
+<input id="stock" type="number" min="0" value="0">
+</div>
+<div>
+<label>Dirección de imagen</label>
+<input id="image_url" placeholder="assets/01_Go_Kart_Modelo_1/imagen.jpg">
+</div>
+</div>
+
+<button id="saveBtn">Guardar producto</button>
+<button class="light" id="cancelBtn">Limpiar formulario</button>
+<div id="message"></div>
+</section>
+
+<section class="card">
+<h2>Productos registrados</h2>
+<button class="secondary" id="refreshBtn">Actualizar listado</button>
+<div id="productsList">Cargando productos...</div>
+</section>
+</div>
+</main>
+
+<script>
+let adminPassword = "";
+
+const $ = id => document.getElementById(id);
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Admin-Password": adminPassword,
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Ocurrió un error.");
+  return data;
+}
+
+$("loginBtn").onclick = async () => {
+  adminPassword = $("password").value.trim();
+  if (!adminPassword) {
+    $("loginMessage").textContent = "Escribe la contraseña.";
+    return;
+  }
+
+  try {
+    await api("/api/admin/login", {method:"POST"});
+    $("login").classList.add("hidden");
+    $("panel").classList.remove("hidden");
+    $("loginMessage").textContent = "";
+    loadProducts();
+  } catch(error) {
+    adminPassword = "";
+    $("loginMessage").textContent = error.message;
+  }
+};
+
+async function loadProducts() {
+  $("productsList").textContent = "Cargando productos...";
+
+  try {
+    const products = await api("/api/admin/products");
+    $("productsList").innerHTML = "";
+
+    if (!products.length) {
+      $("productsList").textContent = "Todavía no hay productos registrados.";
+      return;
+    }
+
+    products.forEach(product => {
+      const item = document.createElement("div");
+      item.className = "product";
+
+      const img = document.createElement("img");
+      img.src = product.image_url || "";
+      img.alt = product.name;
+      img.onerror = () => img.style.display = "none";
+
+      const info = document.createElement("div");
+      info.className = "product-info";
+
+      const title = document.createElement("strong");
+      title.textContent = product.name;
+
+      const detail = document.createElement("div");
+      detail.className = "muted";
+      detail.textContent =
+        product.category + " · $" +
+        Number(product.price).toLocaleString("es-CO") +
+        " · Existencias: " + product.stock +
+        " · " + (product.active ? "Activo" : "Inactivo");
+
+      info.append(title, detail);
+
+      const edit = document.createElement("button");
+      edit.className = "secondary";
+      edit.textContent = "Editar";
+      edit.onclick = () => editProduct(product);
+
+      const toggle = document.createElement("button");
+      toggle.className = "light";
+      toggle.textContent = product.active ? "Desactivar" : "Activar";
+      toggle.onclick = () => toggleProduct(product);
+
+      const remove = document.createElement("button");
+      remove.className = "danger";
+      remove.textContent = "Eliminar";
+      remove.onclick = () => deleteProduct(product.id);
+
+      item.append(img, info, edit, toggle, remove);
+      $("productsList").append(item);
+    });
+  } catch(error) {
+    $("productsList").textContent = error.message;
+  }
+}
+
+function editProduct(product) {
+  $("productId").value = product.id;
+  $("name").value = product.name || "";
+  $("description").value = product.description || "";
+  $("category").value = product.category || "Juguetería";
+  $("price").value = product.price || 0;
+  $("stock").value = product.stock || 0;
+  $("image_url").value = product.image_url || "";
+  $("formTitle").textContent = "Editar producto";
+  $("saveBtn").textContent = "Guardar cambios";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function clearForm() {
+  $("productId").value = "";
+  $("name").value = "";
+  $("description").value = "";
+  $("category").value = "Juguetería";
+  $("price").value = "";
+  $("stock").value = "0";
+  $("image_url").value = "";
+  $("formTitle").textContent = "Registrar nuevo producto";
+  $("saveBtn").textContent = "Guardar producto";
+}
+
+$("cancelBtn").onclick = clearForm;
+$("refreshBtn").onclick = loadProducts;
+
+$("saveBtn").onclick = async () => {
+  const id = $("productId").value;
+
+  const product = {
+    name: $("name").value.trim(),
+    description: $("description").value.trim(),
+    category: $("category").value,
+    price: Number($("price").value),
+    stock: Number($("stock").value),
+    image_url: $("image_url").value.trim()
+  };
+
+  if (!product.name || !product.price || product.price < 0 ||
+      !Number.isInteger(product.stock) || product.stock < 0) {
+    $("message").textContent = "Revisa el nombre, el precio y las existencias.";
+    return;
+  }
+
+  try {
+    await api(id ? "/api/admin/products/" + id : "/api/admin/products", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(product)
+    });
+
+    $("message").textContent = "Producto guardado correctamente.";
+    clearForm();
+    loadProducts();
+  } catch(error) {
+    $("message").textContent = error.message;
+  }
+};
+
+async function toggleProduct(product) {
+  try {
+    await api("/api/admin/products/" + product.id, {
+      method:"PUT",
+      body:JSON.stringify({active: product.active ? 0 : 1})
+    });
+    loadProducts();
+  } catch(error) {
+    alert(error.message);
+  }
+}
+
+async function deleteProduct(id) {
+  if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
+
+  try {
+    await api("/api/admin/products/" + id, {method:"DELETE"});
+    loadProducts();
+  } catch(error) {
+    alert(error.message);
+  }
+}
+
+$("logout").onclick = () => {
+  adminPassword = "";
+  $("password").value = "";
+  $("panel").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  clearForm();
+};
+</script>
+</body>
+</html>
